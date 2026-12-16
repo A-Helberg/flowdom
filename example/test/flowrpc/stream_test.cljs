@@ -248,3 +248,60 @@
               (fn [_] nil) (fn [_] nil))]
     (is (= [["a"] ["a" "b"]] @seen)
         "patch before the first :full is ignored; later patches apply")))
+
+;; --- continuous-flow args (e.g. an unwrapped flowdom rx) ---
+
+(deftest flow-arg-switches-the-flow-like-a-watchable
+  ;; m/watch is a continuous flow that is ifn but not IWatchable — the
+  ;; shape of an unwrapped rx. Followed exactly like a watchable arg.
+  (let [room   (atom "general")
+        starts (atom [])
+        {:keys [seen cancel!]} (consume!
+                                (stream/follow-args ["x" (m/watch room)]
+                                                    (fn [vs] (swap! starts conj vs) (forever vs))))]
+    (is (= [["x" "general"]] @seen) "initial resolution emitted synchronously")
+    (reset! room "random")
+    (is (= [["x" "general"] ["x" "random"]] @seen)
+        "flow emission cancelled the old flow and started a new one")
+    (is (= 2 (count @starts)))
+    (cancel!)))
+
+(deftest pending-flow-keeps-the-query-silent
+  ;; an rx whose dependency has no value yet emits the pending marker;
+  ;; like `unresolved`, that must not ask the wrong (initial) question
+  (let [sel    (atom :flowdom.rx/pending)
+        starts (atom [])
+        {:keys [seen cancel!]} (consume!
+                                (stream/follow-args ["x" (m/watch sel)]
+                                                    (fn [vs] (swap! starts conj vs) (forever vs))))]
+    (is (= [] @seen) "nothing emitted while the flow is pending")
+    (is (= [] @starts) "make-flow never called — no connection, no wrong question")
+    (reset! sel "id-1")
+    (is (= [["x" "id-1"]] @seen) "resolution starts the flow")
+    (is (= [["x" "id-1"]] @starts))
+    (cancel!)))
+
+(deftest flow-and-watchable-args-mix
+  (let [a      (atom 1)
+        b      (atom 2)
+        starts (atom [])
+        {:keys [seen cancel!]} (consume!
+                                (stream/follow-args [(m/watch a) b]
+                                                    (fn [vs] (swap! starts conj vs) (forever vs))))]
+    (is (= [[1 2]] @seen))
+    (reset! a 10)
+    (is (= [[1 2] [10 2]] @seen) "flow change re-resolves")
+    (reset! b 20)
+    (is (= [[1 2] [10 2] [10 20]] @seen) "watchable change re-resolves")
+    (cancel!)))
+
+(deftest keyword-and-collection-args-are-data-not-flows
+  ;; keywords, symbols and collections are ifn too — the flow? predicate
+  ;; must exclude them so they pass through as plain constants
+  (let [made (atom [])
+        {:keys [seen]} (consume!
+                        (stream/follow-args [:some/kw 'sym {:a 1} [1 2]]
+                                            (fn [vs] (swap! made conj vs) (m/seed [vs]))))]
+    (is (= [[:some/kw 'sym {:a 1} [1 2]]] @made)
+        "data args pass straight through, once")
+    (is (= [[:some/kw 'sym {:a 1} [1 2]]] @seen))))
