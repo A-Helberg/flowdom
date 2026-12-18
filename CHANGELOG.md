@@ -44,6 +44,13 @@ entries below track the work leading to `0.0.1`.
   holds it the query emits nothing, so loading holds and a query whose
   argument derives from another query's answer is never asked at its
   initial value.
+- Query args follow continuous flows (e.g. an unwrapped flowdom rx) as
+  well as watchable refs; a flow emitting the pending marker keeps the
+  query silent, like `unresolved`.
+- `follow-args` and its sentinels (`unresolved`, `loading-visible`,
+  `loading-value`) moved from `flowrpc.stream` to `flowrpc.args`, a
+  `.cljc` namespace, so a JVM caller running a query in-process follows
+  args with the same code as the browser client.
 - Security: `handle-command` requires `application/transit+json`
   (CSRF); `handle-query` / `handle-command` reject over-large /
   over-deep payloads with 413 before parsing (`:max-bytes` /
