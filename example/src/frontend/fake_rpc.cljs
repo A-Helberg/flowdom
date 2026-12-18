@@ -12,7 +12,7 @@
   Faked away: the SSE wire format (:full/:patch diffs), reconnection,
   and the server-side registry — the two maps below play that part."
   (:require [missionary.core :as m]
-            [flowrpc.stream :as stream]))
+            [flowrpc.args :as args]))
 
 (defonce db (atom {:messages ["welcome to the fake backend"]
                    :rooms    {"general" ["welcome to #general"]
@@ -32,18 +32,18 @@
 (def unresolved
   "Re-export of flowrpc's sentinel (the real thing, like follow-args):
   a followed ref holding it keeps the query silent."
-  stream/unresolved)
+  args/unresolved)
 
 (def loading-visible
   "Re-export of flowrpc's sentinel: include it in a query's args to
   surface refetches as loading — real follow-args, real behavior."
-  stream/loading-visible)
+  args/loading-visible)
 
 (def loading-value
   "Re-export of flowrpc's placeholder wrapper: (loading-value x) in a
   query's args emits [:flowdom.rx/loading x] once, before the
   query's first answer."
-  stream/loading-value)
+  args/loading-value)
 
 ;; How many query flows are running right now — what a server would
 ;; count as open SSE streams. The hold demo displays it.
@@ -71,7 +71,7 @@
   follow-args."
   [fn-id & args]
   (let [f (queries fn-id)]
-    (stream/follow-args (vec args) #(counted (run-query f %)))))
+    (args/follow-args (vec args) #(counted (run-query f %)))))
 
 (defn command
   "Symbol + args → promise, like flowrpc's command."
